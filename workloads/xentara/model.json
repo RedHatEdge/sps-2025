@@ -43,7 +43,7 @@
             "@Skill.Modbus.DiscreteInput": {
               "name": "Green Button",
               "UUID": "dba319a6-fec7-4f6e-b819-afddf78ebce1",
-              "address": 516,
+              "address": 517,
               "poll": "I/O Terminal 1.Poll"
             }
           },
@@ -51,7 +51,7 @@
             "@Skill.Modbus.DiscreteInput": {
               "name": "Blue Button",
               "UUID": "d35d3112-d82f-4bdb-b221-e666a932e60e",
-              "address": 517,
+              "address": 518,
               "poll": "I/O Terminal 1.Poll"
             }
           },
@@ -62,6 +62,171 @@
             }
           }
         ]
+      }
+    },
+    {
+      "@Skill.Modbus.TCPDevice": {
+        "name": "I/O Terminal 2",
+        "UUID": "a4bcf873-ee42-466a-8cde-8a9de5fa5bee",
+        "address": "192.168.100.12:8502",
+        "children": [
+          {
+            "@Skill.Modbus.Coil": {
+              "name": "Red Stacklight",
+              "UUID": "485799af-c9aa-4cec-992e-063693e7ac9e",
+              "address": 513,
+              "poll": "I/O Terminal 2.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.Coil": {
+              "name": "Yellow Stacklight",
+              "UUID": "89ba724b-6151-4b08-ab68-8189d92255b0",
+              "address": 514,
+              "poll": "I/O Terminal 2.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.Coil": {
+              "name": "Green Stacklight",
+              "UUID": "a5d37e80-045d-4490-8aa0-11732940c3cd",
+              "address": 515,
+              "poll": "I/O Terminal 2.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.DiscreteInput": {
+              "name": "Toggle 1",
+              "UUID": "3b3d14ed-cfc1-46cd-8f71-315fd182ce38",
+              "address": 516,
+              "poll": "I/O Terminal 2.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.DiscreteInput": {
+              "name": "Toggle 2",
+              "UUID": "151433da-c6c3-42ca-97e5-0ef0dc15c63e",
+              "address": 517,
+              "poll": "I/O Terminal 2.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.InputRegister": {
+              "name": "Potentiometer",
+              "UUID": "f792d1d6-c556-42a6-a323-9d4fb37be3cb",
+              "address": 1,
+              "format": "uint16",
+              "poll": "I/O Terminal 2.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.Poll": {
+              "name": "Poll",
+              "UUID": "a8f53904-f032-4ae4-b3dc-e40887f28566"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "@Skill.Modbus.TCPDevice": {
+        "name": "TSM23 Servo Drive",
+        "UUID": "ca14b73c-fc09-4727-aa55-56e5477dccaa",
+        "address": "192.168.100.13:502",
+        "children": [
+          {
+            "@Skill.Modbus.InputRegister": {
+              "name": "Alarm Code",
+              "UUID": "f76256f2-dc3d-427c-843c-b3862205052e",
+              "address": 0,
+              "format": "uint16",
+              "poll": "TSM23 Servo Drive.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.InputRegister": {
+              "name": "Status Code",
+              "UUID": "92676653-90c9-4c67-b820-d59ff17d42d7",
+              "address": 1,
+              "format": "uint16",
+              "poll": "TSM23 Servo Drive.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.HoldingRegister": {
+              "name": "Acceleration",
+              "UUID": "239ae870-6a3e-43ca-bc2e-d5209f51500c",
+              "address": 27,
+              "format": "int16",
+              "poll": "TSM23 Servo Drive.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.HoldingRegister": {
+              "name": "Deceleration",
+              "UUID": "8e0c7ede-2d74-4c95-b465-38a1dfb4efed",
+              "address": 28,
+              "format": "int16",
+              "poll": "TSM23 Servo Drive.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.HoldingRegister": {
+              "name": "Velocity",
+              "UUID": "24049c2d-ee69-4d02-a672-307ff4a3c76d",
+              "address": 29,
+              "format": "int16",
+              "poll": "TSM23 Servo Drive.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.HoldingRegister": {
+              "name": "Distance",
+              "UUID": "cc76751a-4760-4853-b1b5-d92c9c9de2c6",
+              "address": 30,
+              "format": "int32",
+              "poll": "TSM23 Servo Drive.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.HoldingRegister": {
+              "name": "Command Opcode",
+              "UUID": "9b0c9e26-139c-457e-bedf-bbbe8567d497",
+              "address": 124,
+              "format": "uint16",
+              "poll": "TSM23 Servo Drive.Poll"
+            }
+          },
+          {
+            "@Skill.Modbus.Poll": {
+              "name": "Poll",
+              "UUID": "bd011674-a16d-4da9-88d2-f053f72ac90a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "@Skill.CPP.Control": {
+        "name": "Control",
+        "UUID": "e7f4a6a6-c16d-4597-a1de-d925df72fa12",
+        "controlPath": "control/libmotor-sequencer-control.so",
+        "parameters": {
+          "greenButton": "I/O Terminal 1.Green Button",
+          "redButton": "I/O Terminal 1.Red Button",
+          "greenButtonLed": "I/O Terminal 1.Green Button LED",
+          "redButtonLed": "I/O Terminal 1.Red Button LED",
+          "greenLight": "I/O Terminal 2.Green Stacklight",
+          "redLight": "I/O Terminal 2.Red Stacklight",
+          "yellowLight": "I/O Terminal 2.Yellow Stacklight",
+          "statusCode": "TSM23 Servo Drive.Status Code",
+          "alarmCode": "TSM23 Servo Drive.Alarm Code",
+          "commandOpcode": "TSM23 Servo Drive.Command Opcode",
+          "accel": "TSM23 Servo Drive.Acceleration",
+          "decel": "TSM23 Servo Drive.Deceleration",
+          "velocity": "TSM23 Servo Drive.Velocity",
+          "distance": "TSM23 Servo Drive.Distance"
+        }
       }
     },
     {
@@ -96,7 +261,22 @@
                       "function": "I/O Terminal 1.Poll.execute"
                     },
                     {
+                      "function": "I/O Terminal 2.Poll.execute"
+                    },
+                    {
+                      "function": "TSM23 Servo Drive.Poll.execute"
+                    },
+                    {
+                      "function": "Control.step"
+                    },
+                    {
                       "function": "I/O Terminal 1.writeOutputs"
+                    },
+                    {
+                      "function": "I/O Terminal 2.writeOutputs"
+                    },
+                    {
+                      "function": "TSM23 Servo Drive.writeOutputs"
                     }
                   ]
                 }
@@ -128,6 +308,12 @@
                   "tasks": [
                     {
                       "function": "I/O Terminal 1.reconnect"
+                    },
+                    {
+                      "function": "I/O Terminal 2.reconnect"
+                    },
+                    {
+                      "function": "TSM23 Servo Drive.reconnect"
                     }
                   ]
                 }

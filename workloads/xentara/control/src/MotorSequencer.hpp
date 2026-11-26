@@ -1,0 +1,73 @@
+#pragma once
+
+#include <xentara/cpp-control.h>
+
+#include <chrono>
+#include <cstdint>
+
+// Standby/Moving/Pausing state machine for the demo stand's TSM23 servo, driven over
+// Modbus/TCP (see workloads/xentara/model.json). Mirrors the CODESYS SEQ_SUPERVISOR /
+// PLC_PRG logic in workloads/Codesys/CODESYS-Workflow.md, simplified to the behavior
+// actually requested: green button -> spin 90 deg, pause 2s, repeat; red button -> stop.
+class MotorSequencer final : public xentara::Control
+{
+public:
+	auto initialize(xentara::InitContext &context) -> void override;
+	auto step(xentara::RunContext &context) -> void override;
+
+private:
+	enum class State
+	{
+		Standby,
+		Moving,
+		Pausing
+	};
+
+	// TSM23 Status Code (register 40002) bits that matter here - see
+	// Host-Command-Reference_920-0002W_0.pdf p.242 ("SC - Status Code").
+	static constexpr std::uint16_t kStatusMoving = 0x0010;
+	static constexpr std::uint16_t kStatusFault = 0x0004;
+	static constexpr std::uint16_t kStatusAlarmPresent = 0x0200;
+
+	// SCL opcodes sent via the Command Opcode register (40125) - see
+	// Host-Command-Reference_920-0002W_0.pdf p.393 ("SCL Command Encoding Table").
+	static constexpr std::uint16_t kOpcodeFeedToLength = 0x66; // FL: relative move of "Distance" steps
+	static constexpr std::uint16_t kOpcodeStopKillBuffer = 0xE1; // SK: immediate stop
+
+	// Buttons (Opto22 groov RIO1, Modbus discrete inputs)
+	xentara::BooleanInput _greenButton;
+	xentara::BooleanInput _redButton;
+
+	// Button LEDs and traffic light (groov RIO1/RIO2, Modbus coils)
+	xentara::BooleanOutput _greenButtonLed;
+	xentara::BooleanOutput _redButtonLed;
+	xentara::BooleanOutput _greenLight;
+	xentara::BooleanOutput _redLight;
+	xentara::BooleanOutput _yellowLight;
+
+	// TSM23 servo drive (Modbus holding/input registers)
+	xentara::UInt16Input _statusCode;
+	xentara::UInt16Input _alarmCode;
+	xentara::UInt16Output _commandOpcode;
+	xentara::Int16Output _accel;
+	xentara::Int16Output _decel;
+	xentara::Int16Output _velocity;
+	xentara::Int32Output _distance;
+
+	// Tunables, overridable from the "parameters" block of the Control element in
+	// model.json (same role as the Par_* variables in the CODESYS MOTOR POU).
+	std::int16_t _accelValue = 50; // 10 RPM/sec units -> 500 RPM/sec
+	std::int16_t _decelValue = 50;
+	std::int16_t _velocityValue = 120; // 0.25 RPM units -> 30 RPM
+	std::int32_t _distanceSteps = 5000; // 90 deg at 20000 steps/rev (see CODESYS-Workflow.md)
+	std::chrono::system_clock::duration _pauseDuration = std::chrono::seconds(2);
+
+	State _state = State::Standby;
+	bool _prevGreenButton = false;
+	bool _prevRedButton = false;
+	bool _justEnteredMoving = false;
+	std::chrono::system_clock::time_point _phaseStart;
+
+	auto issueMove(xentara::RunContext &context) -> void;
+	auto issueStop(xentara::RunContext &context) -> void;
+};

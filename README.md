@@ -33,6 +33,7 @@ This repository contains setup information/automation for the Red Hat demos for 
 		* 4.3.9. [Defect recognition application (simulated process)](#Defectrecognitionapplicationsimulatedprocess)
 		* 4.3.10. [HMI open source connected to MQTT Broker](#HMIopensourceconnectedtoMQTTBroker)
 		* 4.3.11. [Dell iDrac Service Module](#DelliDracServiceModule)
+	* 4.4. [Xentara (Modbus control alternative)](#XentaraModbuscontrolalternative)
 * 5. [Access to systems for SPS 2025](#AccesstosystemsforSPS2025)
 
 <!-- vscode-markdown-toc-config
@@ -733,6 +734,11 @@ You can find the relative manifests in the [folder](workloads/defect-rec-sim/)
 
 Installed the ISM container on ACP to provide more detailed information about the server and running OS to iDrac.
 
+###  4.4. <a name='XentaraModbuscontrolalternative'></a>Xentara (Modbus control alternative)
+
+A second, independent control path for the same buttons/traffic-light/servo-motor field devices covered in [§3.5](#SetupGroovIOModules-GRV-R7-MM1001)/[§3.6](#SetupAppliedMotionServoDrive-TSM23X3B-IP), built on [Xentara](https://www.xentara.io/) talking Modbus/TCP, instead of CODESYS talking EtherNet/IP. **Runs on IPC1** (`control1-rt.sps2025`, built from `images/ipc1/`), separate from the CODESYS vPLC on **IPC2**. Sequencing logic (green button → spin 90°, pause 2s, repeat; red button → stop; traffic light mirrors run state) is implemented as a Xentara C++ Control plugin, since a plain Xentara model file has no branching/state-machine primitive.
+
+Full detail — hardware/address mapping, the control plugin, how to build it (verified working via `docker.io/xentara/xentara-build`), and known open items (traffic-light addresses still need on-device verification; the servo drive must be switched out of EtherNet/IP mode to use Modbus, so this and the CODESYS path can't drive the real servo at the same time) — is in [workloads/xentara/README.md](workloads/xentara/README.md).
 
 ##  5. <a name='AccesstosystemsforSPS2025'></a>Access to systems for SPS 2025  
 

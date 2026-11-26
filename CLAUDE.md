@@ -23,6 +23,7 @@ flowchart LR
   subgraph Edge
     IPC4[IPC4 — MicroShift bootc<br/>DHCP/DNS/NTP, Gitea, oc-mirror, agent-ISO gen]
     IPC3[IPC3 — RHEL bastion<br/>RDP/Firefox/oc/kubeconfig access]
+    IPC1[IPC1 — control1-rt.sps2025<br/>RHEL10 RT + Xentara, Modbus/TCP]
     IPC2[IPC2 — control2-rt.sps2025<br/>RHEL10 RT + CODESYS vPLC container]
     Jetson[NVIDIA Jetson — defect-detector]
   end
@@ -40,17 +41,21 @@ flowchart LR
   IPC2 -- "EtherNet/IP scanner, eno1" --> RIO1
   IPC2 -- "EtherNet/IP scanner, eno1" --> RIO2
   IPC2 -- "EtherNet/IP scanner, eno1" --> SERVO
+  IPC1 -. "Modbus/TCP — alternate path" .-> RIO1
+  IPC1 -. "Modbus/TCP — alternate path" .-> RIO2
+  IPC1 -. "Modbus/TCP — alternate path" .-> SERVO
 
   classDef control fill:#e3f2fd,stroke:#0288d1;
   classDef edge fill:#fff3e0,stroke:#fb8c00;
   classDef field fill:#f3e5f5,stroke:#6a1b9a;
   class ACP control;
-  class IPC4,IPC3,IPC2,Jetson edge;
+  class IPC4,IPC3,IPC1,IPC2,Jetson edge;
   class RIO1,RIO2,SERVO field;
 ```
 
 - **IPC4** runs MicroShift from a bootc image built out of `images/ipc4/`; it provides DHCP/DNS/NTP for the `192.168.100.0/24` lab network, hosts Gitea (the GitOps source of truth) and a local `oc-mirror` registry, and generates/serves the agent ISO used to install ACP.
 - **ACP** (Single Node OpenShift) is installed from that agent ISO and bootstraps ArgoCD, pointed at Gitea, which deploys the demo's OpenShift-hosted workloads (MQTT broker, Windows VMs via OpenShift Virtualization, simulated OPC-UA/defect services, GEC Oncite, MES, etc.).
+- **IPC1** (`control1-rt.sps2025`, built from `images/ipc1/`) is a RHEL10 realtime bootc host running **Xentara**, talking **Modbus/TCP** to the same field devices IPC2 drives over EtherNet/IP — a second, independent control path (`workloads/xentara/`). The two can't drive the real servo at the same time (see the gotchas below).
 - **IPC2** (`control2-rt.sps2025`) is a RHEL10 realtime bootc host running the CODESYS Virtual Control SL soft-PLC as a Podman container — the actual Level-1 controller for the physical stand.
 - **IPC3** is the RHEL bastion used to drive/administer everything above (RDP, browser, `oc`/kubeconfig access, Ansible control node for `automate-cycle/`).
 - **Jetson** runs the camera-based defect-detector inference app, talking MQTT to both the PLC and ACP-side services.
@@ -59,7 +64,7 @@ flowchart LR
 
 ```
 images/            bootc Containerfiles + MicroShift manifests, one subdir per host image
-  ipc1/              shared RHEL10-realtime bootc base (tag ipc-rh10-rt) + a Xentara variant
+  ipc1/              shared RHEL10-realtime bootc base (tag ipc-rh10-rt) + the Xentara variant → IPC1's image
   ipc2/              CODESYS/CodeMeter layer on top of ipc1's base → IPC2's image
   ipc3/              (empty — IPC3 is a manually-installed RHEL9 bastion, no image built)
   ipc4/              MicroShift bootc image: Containerfile + per-component manifests
@@ -88,7 +93,7 @@ physical-layout/   wiring diagrams and electrical drawings for the physical stan
 | `ETH-IP-IO-Module/`, `ETH-IP-StepServoDrive/` | Manuals/EDS files/discovery tools for the Opto22 groov RIO I/O modules and the Applied Motion step-servo — the Level 0 field devices |
 | `SwitchingNetworking/` | Datasheets for the network switches used on the stand |
 | `WIN11-VM/`, `FTView-VM/` | OpenShift Virtualization manifests / exported VM image for the Windows VMs hosting CODESYS IDE and FactoryTalk View |
-| `xentara/` | Containerfiles, RPMs, and config (`model.json`, `licence.json`) for a Xentara-based IPC image variant (in progress — see git status) |
+| `xentara/` | A second, Modbus/TCP-based control path for the same field devices CODESYS drives — Xentara model (`model.json`), a C++ Control plugin (`control/`) implementing the actual start/stop/sequencing logic, Containerfiles, RPMs, and licence. See [workloads/xentara/README.md](workloads/xentara/README.md) for the hardware mapping, build steps, and open caveats. |
 
 ## How the pieces fit together (GitOps flow)
 
@@ -104,3 +109,5 @@ physical-layout/   wiring diagrams and electrical drawings for the physical stan
 - **`images/ipc4/setup-storage.sh`** was patched (see [Troubleshoot-July2026.md](Troubleshoot-July2026.md)) to stop destructively re-wiping `microshift-storage` on every boot — the fix only takes effect on IPC4's *next* image rebuild, not the live host.
 - **Defect-detector model swap** (`workloads/defect-detector-jetson/models/`) is a bind-mount, not baked into the image — replacing the `.pt` file and restarting the container/Quadlet is enough, no rebuild needed.
 - Large binaries (`*.projectarchive`, `*.exe`, `*.img.gz`, `*.pt`, `*.jpg`) are tracked via **Git LFS** (`.gitattributes`) — make sure `git lfs` is set up before touching those files.
+- **Xentara's `model.json` alone cannot express branching/state-machine logic** (no comparison or conditional primitive in the declarative skills) — real sequencing logic there has to be a C++ Control plugin (`workloads/xentara/control/`). Building one requires Xentara's SDK, which is **only documented for Debian** — the working approach found so far is building inside `docker.io/xentara/xentara-build` (needs `podman run --userns=keep-id` on this rootless-podman RHEL setup, or the bind-mounted build dir isn't writable). The `xentara-*.rpm` files already in this repo are alien-converted from Debian packages and only ship the runtime engine, not the dev headers.
+- The Applied Motion TSM23X-IP servo supports **both** EtherNet/IP and Modbus/TCP, but not at the same time — switching it into Modbus mode (for `workloads/xentara/`) takes it out of the EtherNet/IP mode the CODESYS vPLC needs, confirmed in `workloads/ETH-IP-StepServoDrive/TSM23XB-IP-Hardware-Manual-920-0155B.pdf` and `Host-Command-Reference_920-0002W_0.pdf`.
