@@ -1,13 +1,24 @@
 # This image will be tagged as quay.io/luferrar/sps:ipc-rh10-rt-xentara
 FROM quay.io/luferrar/sps:ipc-rh10-rt
 
-# copy rpms to the image
-COPY xentara-2.0.11-1.el10.x86_64.rpm xentara-modbus-driver-2.0+1.2.1-1.el10.x86_64.rpm xentara-mqtt-client-2.0+2.2-1.el10.x86_64.rpm  xentara-cpp-control-2.0+1.0.2-1.el10.x86_64.rpm /tmp/
+# copy converted rpms to the image
+COPY xentara-deb-conversion/output/*.rpm /tmp/
+
+# install dependencies for xentara rpms
+RUN dnf -y install libmodbus mosquitto && \
+    dnf clean all
 
 # install xentara rpms
 RUN dnf -y install libstdc++ && \
     dnf -y install /tmp/xentara-*.rpm && \
     dnf clean all
+
+# The rpms above were alien-converted from Debian packages and still ship their libraries
+# (libxentara-plugin.so.2.1 etc.) under the Debian multiarch path, which is not on RHEL's default
+# dynamic linker search path - without this, 'xentara' fails at startup with
+# "error while loading shared libraries: libxentara-plugin.so.2.1: cannot open shared object file".
+RUN echo "/usr/lib/x86_64-linux-gnu" > /etc/ld.so.conf.d/xentara-debian-multiarch.conf && \
+    ldconfig
 
 # Lint the build
 RUN bootc container lint
