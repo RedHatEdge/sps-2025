@@ -64,7 +64,9 @@ flowchart LR
 
 ```
 images/            bootc Containerfiles + MicroShift manifests, one subdir per host image
-  ipc1/              shared RHEL10-realtime bootc base (tag ipc-rh10-rt) + the Xentara variant → IPC1's image
+  ipc1/              shared RHEL10-realtime bootc base (tag ipc-rh10-rt) + Xentara image-build layer
+                      (Containerfile.base/.model_license, config.toml, licence.json, RPMs) → IPC1's image
+                      (xentara-deb-conversion/ regenerates those RPMs from upstream .debs, see below)
   ipc2/              CODESYS/CodeMeter layer on top of ipc1's base → IPC2's image
   ipc3/              (empty — IPC3 is a manually-installed RHEL9 bastion, no image built)
   ipc4/              MicroShift bootc image: Containerfile + per-component manifests
@@ -93,7 +95,7 @@ physical-layout/   wiring diagrams and electrical drawings for the physical stan
 | `ETH-IP-IO-Module/`, `ETH-IP-StepServoDrive/` | Manuals/EDS files/discovery tools for the Opto22 groov RIO I/O modules and the Applied Motion step-servo — the Level 0 field devices |
 | `SwitchingNetworking/` | Datasheets for the network switches used on the stand |
 | `WIN11-VM/`, `FTView-VM/` | OpenShift Virtualization manifests / exported VM image for the Windows VMs hosting CODESYS IDE and FactoryTalk View |
-| `xentara/` | A second, Modbus/TCP-based control path for the same field devices CODESYS drives — Xentara model (`model.json`), a C++ Control plugin (`control/`) implementing the actual start/stop/sequencing logic, Containerfiles, RPMs, and licence. See [workloads/xentara/README.md](workloads/xentara/README.md) for the hardware mapping, build steps, and open caveats. |
+| `xentara/` | A second, Modbus/TCP-based control path for the same field devices CODESYS drives — the PLC-logic side only: Xentara model (`model.json`) and the `MotorSequencer` C++ Control plugin (`control/`) implementing the actual start/stop/sequencing logic. The image-build side (Containerfiles, RPMs, licence) lives in `images/ipc1/` instead — see [workloads/xentara/README.md](workloads/xentara/README.md) for the hardware mapping, build steps, and open caveats. |
 
 ## How the pieces fit together (GitOps flow)
 
@@ -109,5 +111,5 @@ physical-layout/   wiring diagrams and electrical drawings for the physical stan
 - **`images/ipc4/setup-storage.sh`** was patched (see [Troubleshoot-July2026.md](Troubleshoot-July2026.md)) to stop destructively re-wiping `microshift-storage` on every boot — the fix only takes effect on IPC4's *next* image rebuild, not the live host.
 - **Defect-detector model swap** (`workloads/defect-detector-jetson/models/`) is a bind-mount, not baked into the image — replacing the `.pt` file and restarting the container/Quadlet is enough, no rebuild needed.
 - Large binaries (`*.projectarchive`, `*.exe`, `*.img.gz`, `*.pt`, `*.jpg`) are tracked via **Git LFS** (`.gitattributes`) — make sure `git lfs` is set up before touching those files.
-- **Xentara's `model.json` alone cannot express branching/state-machine logic** (no comparison or conditional primitive in the declarative skills) — real sequencing logic there has to be a C++ Control plugin (`workloads/xentara/control/`). Building one requires Xentara's SDK, which is **only documented for Debian** — the working approach found so far is building inside `docker.io/xentara/xentara-build` (needs `podman run --userns=keep-id` on this rootless-podman RHEL setup, or the bind-mounted build dir isn't writable). The `xentara-*.rpm` files already in this repo are alien-converted from Debian packages and only ship the runtime engine, not the dev headers.
+- **Xentara's `model.json` alone cannot express branching/state-machine logic** (no comparison or conditional primitive in the declarative skills) — real sequencing logic there has to be a C++ Control plugin (`workloads/xentara/control/`). Building one requires Xentara's SDK, which is **only documented for Debian** — the working approach found so far is building inside `docker.io/xentara/xentara-build` (needs `podman run --userns=keep-id` on this rootless-podman RHEL setup, or the bind-mounted build dir isn't writable). The `xentara-*.rpm` files (now in `images/ipc1/`, alongside the Containerfiles that install them) are alien-converted from Debian packages and only ship the runtime engine, not the dev headers. `images/ipc1/xentara-deb-conversion/` can regenerate them from upstream, but upstream's `debian-bookworm/stable` suite is already on Xentara **2.1**, while the committed RPMs and `workloads/xentara/model.json`/the C++ Control plugin were built against **2.0.11** — don't swap the RPMs in without checking the 2.0→2.1 changelog first (see that folder's README). That conversion also surfaced that `libmodbus5`/`libmosquitto1` (needed by the Modbus and MQTT skills) have no mapped RPM equivalent installed anywhere in this repo yet — unverified whether that's actually a problem at runtime.
 - The Applied Motion TSM23X-IP servo supports **both** EtherNet/IP and Modbus/TCP, but not at the same time — switching it into Modbus mode (for `workloads/xentara/`) takes it out of the EtherNet/IP mode the CODESYS vPLC needs, confirmed in `workloads/ETH-IP-StepServoDrive/TSM23XB-IP-Hardware-Manual-920-0155B.pdf` and `Host-Command-Reference_920-0002W_0.pdf`.

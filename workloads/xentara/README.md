@@ -2,20 +2,30 @@
 
 A second control path for the marketing demo stand's Level 0/1 field devices (buttons, traffic light, servo motor), built on [Xentara](https://www.xentara.io/) instead of CODESYS, and talking Modbus/TCP instead of EtherNet/IP. **Runs on IPC1** (`control1-rt.sps2025`, built from `images/ipc1/`) — CODESYS runs separately on **IPC2**. This runs alongside (not instead of, except where noted below) the CODESYS vPLC setup documented in [workloads/Codesys/CODESYS-Workflow.md](../Codesys/CODESYS-Workflow.md) — the two are independent implementations of a similar demo logic, for comparison.
 
+This folder holds the **PLC-logic side only** — the Xentara model and the control plugin source. The **image-build side** (Containerfiles, kickstart config, licence, RPMs — everything that actually produces IPC1's bootc image) lives in [images/ipc1/](../../images/ipc1/), alongside IPC1's base RT image build. Keep that split in mind when changing things: a `model.json`/`control/` change only needs the plugin rebuilt and the file copied in (see [Deploying](#deploying)); a Containerfile/RPM/licence change needs a full image rebuild from `images/ipc1/`.
+
 ## What's in this folder
 
 | File/dir | Role |
 |---|---|
 | `model.json` | The Xentara model: Modbus I/O mapping for the two groov RIO units and the TSM23 servo, plus the `@Skill.CPP.Control` wiring for the sequencing logic below |
 | `control/` | Source for the `MotorSequencer` C++ Control plugin (the actual start/stop/step logic — `model.json` alone can't express branching, see [Build the control plugin](#build-the-control-plugin)) |
-| `config.toml` | Bootc image kickstart config (partitioning, hostname `control1-rt.sps2025`, network, `bootc switch` to the built image) |
-| `Containerfile.base` | Builds the RHEL10-realtime bootc base image and installs the Xentara runtime RPMs (`xentara`, `xentara-modbus-driver`, `xentara-mqtt-client`, `xentara-cpp-control`) |
-| `Containerfile.model_license` | Layers `model.json` (→ `/etc/xdg/xentara/model.json`) and `licence.json` (→ `/usr/local/share/xentara/licence/licence.json`) onto the base image |
-| `licence.json` | Xentara license, already includes the `CPP` (C++ Control), `Modbus`, `MQTT`, `OPCUAServer`, `CoE`, `InfluxDB`, `ONNX`, `TimingMeasurement` skills |
-| `xentara-*.rpm` | The Xentara runtime packages — **alien-converted from Debian packages** (see note in `Containerfile.base`); these ship the engine that *loads* a control plugin, not the SDK needed to *build* one |
-| `realtime-group*`, `rt-*-tuning*` | Same first-boot realtime-tuning pattern used by `images/ipc1/` |
 | `1678_Modbus_TCP_Protocol_Guide.pdf` | Opto 22's own Modbus/TCP memory-map reference for the groov RIO units |
 | `Host-Command-Reference_920-0002W_0.pdf` | Applied Motion's Modbus register map / SCL opcode reference for the TSM23 servo (also in `workloads/ETH-IP-StepServoDrive/`) |
+
+### Image-build files, now in `images/ipc1/`
+
+| File/dir | Role |
+|---|---|
+| `images/ipc1/config.toml` | Bootc image kickstart config (partitioning, hostname `control1-rt.sps2025`, network, `bootc switch` to the built image) |
+| `images/ipc1/Containerfile.base` | Builds the RHEL10-realtime bootc base image and installs the Xentara runtime RPMs (`xentara`, `xentara-modbus-driver`, `xentara-mqtt-client`, `xentara-cpp-control`) |
+| `images/ipc1/Containerfile.model_license` | Layers `model.json` (→ `/etc/xdg/xentara/model.json`) and `licence.json` (→ `/usr/local/share/xentara/licence/licence.json`) onto the base image |
+| `images/ipc1/licence.json` | Xentara license, already includes the `CPP` (C++ Control), `Modbus`, `MQTT`, `OPCUAServer`, `CoE`, `InfluxDB`, `ONNX`, `TimingMeasurement` skills |
+| `images/ipc1/xentara-*.rpm` | The Xentara runtime packages — **alien-converted from Debian packages** (see note in `Containerfile.base`); these ship the engine that *loads* a control plugin, not the SDK needed to *build* one |
+| `images/ipc1/realtime-group*`, `images/ipc1/rt-*-tuning*` | Same first-boot realtime-tuning pattern used by the rest of `images/ipc1/` |
+| `images/ipc1/xentara-deb-conversion/` | Tool that regenerates the `xentara-*.rpm` files above from embedded ocean's APT repo (download, verify, `alien`-convert in a container) — see its own README before updating the RPMs, since upstream has already moved past the 2.0.11 this setup was built against |
+
+`images/ipc1/` also has its own `Containerfile` and `ContainerfileXentara` from before this reorg — there's current overlap/duplication between those and `Containerfile.base`/`Containerfile.model_license` that the repo owner is aware of and cleaning up separately; don't take this README's file list as the final word on which Containerfile is authoritative.
 
 ## Hardware mapping
 
@@ -63,7 +73,7 @@ The accel/decel/velocity/distance/pause values are overridable from `model.json`
 
 ## Build the control plugin
 
-Plain `model.json` (Modbus + Timer + Pipeline) has no branching/comparison primitive — the C++ Control skill (`xentara-cpp-control`) is the only way to get real start/stop/timed-repeat logic. That skill's *runtime* is in the `xentara-cpp-control` rpm already installed by `Containerfile.base`, but the *SDK* (headers + CMake package) to build a plugin against isn't — and Xentara only documents a Debian build environment, not RHEL/RPM.
+Plain `model.json` (Modbus + Timer + Pipeline) has no branching/comparison primitive — the C++ Control skill (`xentara-cpp-control`) is the only way to get real start/stop/timed-repeat logic. That skill's *runtime* is in the `xentara-cpp-control` rpm already installed by `images/ipc1/Containerfile.base`, but the *SDK* (headers + CMake package) to build a plugin against isn't — and Xentara only documents a Debian build environment, not RHEL/RPM.
 
 The verified-working way to build it, from this directory, using Xentara's own build container:
 
@@ -88,7 +98,7 @@ podman run --rm --userns=keep-id -v "$(pwd)":/work:Z -w /work \
 /etc/xdg/xentara/control/libmotor-sequencer-control.so
 ```
 
-alongside `model.json` at `/etc/xdg/xentara/model.json` (already handled by `Containerfile.model_license`). Building the plugin isn't wired into the Containerfile — for now, build it manually as above and add a `COPY control/build/libmotor-sequencer-control.so /etc/xdg/xentara/control/` step to `Containerfile.model_license` (or copy it onto a running host directly) before deploying.
+alongside `model.json` at `/etc/xdg/xentara/model.json` (already handled by `images/ipc1/Containerfile.model_license`, which copies `model.json` from this folder). Building the plugin isn't wired into any Containerfile — for now, build it manually as above and add a `COPY workloads/xentara/control/build/libmotor-sequencer-control.so /etc/xdg/xentara/control/` step to `images/ipc1/Containerfile.model_license` (or copy it onto a running host directly) before deploying. Note the path change: that Containerfile now lives in `images/ipc1/`, one level up from this folder, so a `COPY` there needs the full `workloads/xentara/...` source path (or the build context needs to be the repo root).
 
 ## Known open items
 
@@ -96,3 +106,4 @@ alongside `model.json` at `/etc/xdg/xentara/model.json` (already handled by `Con
 - The servo drive needs to actually be switched into Modbus/TCP mode via Step-Servo Quick Tuner before this will do anything against real hardware (see Caveat 2) — and doing so takes it out of EtherNet/IP mode, so the CODESYS vPLC can't drive it at the same time.
 - The plugin compiles cleanly against the real SDK (verified in this repo's dev environment) but has **not** been run against the live Modbus devices yet — the completion-detection logic (`Moving` bit) in particular should be watched on first real run.
 - Building the plugin isn't yet wired into any Containerfile; see [Deploying](#deploying).
+- `images/ipc1/Containerfile.model_license`'s `COPY model.json ...` line is left over from when `model.json` lived in the same folder as the Containerfile — now that `model.json` stays in `workloads/xentara/` and the Containerfile moved to `images/ipc1/`, that COPY needs either a build context at the repo root with an updated source path, or a copy of `model.json` staged into `images/ipc1/` before building. (`licence.json` is unaffected — it moved to `images/ipc1/` along with the Containerfile.) Left for the repo owner to fix alongside the `Containerfile`/`ContainerfileXentara` duplication cleanup already in progress.
