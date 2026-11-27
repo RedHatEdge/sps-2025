@@ -74,7 +74,7 @@
             "@Skill.Modbus.Coil": {
               "name": "Red Stacklight",
               "UUID": "485799af-c9aa-4cec-992e-063693e7ac9e",
-              "address": 513,
+              "address": 512,
               "poll": "I/O Terminal 2.Poll"
             }
           },
@@ -82,7 +82,7 @@
             "@Skill.Modbus.Coil": {
               "name": "Yellow Stacklight",
               "UUID": "89ba724b-6151-4b08-ab68-8189d92255b0",
-              "address": 514,
+              "address": 513,
               "poll": "I/O Terminal 2.Poll"
             }
           },
@@ -90,7 +90,7 @@
             "@Skill.Modbus.Coil": {
               "name": "Green Stacklight",
               "UUID": "a5d37e80-045d-4490-8aa0-11732940c3cd",
-              "address": 515,
+              "address": 514,
               "poll": "I/O Terminal 2.Poll"
             }
           },
@@ -107,15 +107,6 @@
               "name": "Toggle 2",
               "UUID": "151433da-c6c3-42ca-97e5-0ef0dc15c63e",
               "address": 517,
-              "poll": "I/O Terminal 2.Poll"
-            }
-          },
-          {
-            "@Skill.Modbus.InputRegister": {
-              "name": "Potentiometer",
-              "UUID": "f792d1d6-c556-42a6-a323-9d4fb37be3cb",
-              "address": 1,
-              "format": "uint16",
               "poll": "I/O Terminal 2.Poll"
             }
           },

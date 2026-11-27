@@ -20,17 +20,13 @@ cd images/ipc1/xentara-deb-conversion
 
 With no arguments it converts the four packages `images/ipc1/ContainerfileXentara` currently installs: `xentara`, `xentara-modbus-driver`, `xentara-mqtt-client`, `xentara-cpp-control`. It needs outbound HTTPS to `download.xentara.io` and a working `podman` (or `docker`) — no `sudo` is used anywhere in this script.
 
-## Current state (as of 2026-11-26)
+## Current state
 
-Running it against the `debian-bookworm/stable` suite converted cleanly and produced Xentara **2.1** (`xentara 2.1.1+deb12-1`, `xentara-modbus-driver 2.1+1.2.1+deb12-1`, `xentara-mqtt-client 2.1+2.2+deb12-1`, `xentara-cpp-control 2.1+1.1+deb12-1`), where the repo's original `images/ipc1/xentara-*.rpm` blobs were **2.0.11**. `images/ipc1/ContainerfileXentara` now installs from this folder's `output/`, so the repo has moved to 2.1 — if anything in `workloads/xentara/model.json` or the `MotorSequencer` C++ Control plugin (both written against 2.0.11, including the note that 2.0.11 predates the web Inspector) misbehaves, check the 2.0→2.1 changelog at [docs.xentara.io](https://docs.xentara.io) first.
+The repo runs Xentara **2.1** (`images/ipc1/ContainerfileXentara` installs from this folder's `output/`). Two things downstream of the conversion that aren't handled by this script itself, both already resolved in `ContainerfileXentara`:
+- `fetch-and-convert.sh` flags `libmodbus5` and `libmosquitto1` (needed by `xentara-modbus-driver`/`xentara-mqtt-client`) as dropped dependencies it can't provide an RPM for — they're real third-party libraries, not in Xentara's own APT repo. `ContainerfileXentara` installs the RHEL/EPEL equivalents (`libmodbus`, `mosquitto`) before the Xentara RPMs. (`adduser`/`libc-bin` are also flagged but are trivial base-OS packages, not a real gap.)
+- The converted RPMs ship their libraries under the Debian multiarch path `/usr/lib/x86_64-linux-gnu/`, which isn't on RHEL's default dynamic linker search path. `ContainerfileXentara` fixes this with an `/etc/ld.so.conf.d/xentara-debian-multiarch.conf` + `ldconfig` step after installing the RPMs; the equivalent live-host fix is `echo "/usr/lib/x86_64-linux-gnu" | sudo tee /etc/ld.so.conf.d/xentara-debian-multiarch.conf && sudo ldconfig`.
 
-**Two Debian system libraries the conversion can't provide an RPM for:** `libmodbus5` (needed by `xentara-modbus-driver`) and `libmosquitto1` (needed by `xentara-mqtt-client`) are real third-party libraries, not Xentara packages, and aren't in Xentara's own APT repo either — `fetch-and-convert.sh` prints them as dropped dependencies rather than silently ignoring them. **Resolved**: the RHEL/EPEL packages `libmodbus` and `mosquitto` provide compatible libraries, and `images/ipc1/ContainerfileXentara` installs them (`dnf -y install libmodbus mosquitto`) before the Xentara RPMs. (`adduser` and `libc-bin` are also flagged by the script, but those are trivial base-OS packages already present on any RHEL system.)
-
-**The alien-converted RPMs ship their libraries under the Debian multiarch path** (`/usr/lib/x86_64-linux-gnu/`), which isn't on RHEL's default dynamic linker search path — without a fix, `xentara` fails at startup with `error while loading shared libraries: libxentara-plugin.so.2.1: cannot open shared object file`. `images/ipc1/ContainerfileXentara` fixes this with an `/etc/ld.so.conf.d/xentara-debian-multiarch.conf` + `ldconfig` step after installing the RPMs. If you hit this error on an already-running host (rather than at image-build time), the equivalent live fix is:
-```bash
-echo "/usr/lib/x86_64-linux-gnu" | sudo tee /etc/ld.so.conf.d/xentara-debian-multiarch.conf
-sudo ldconfig
-```
+See `CLAUDE.md`'s gotchas for the history behind both of these (and the 2.0.11→2.1 version jump this conversion caused).
 
 ## Why this doesn't just run embedded ocean's own installer
 
