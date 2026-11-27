@@ -30,13 +30,13 @@ This folder holds the **PLC-logic side only** — the Xentara model and the cont
 
 | Xentara device | IP | Real hardware | Confidence |
 |---|---|---|---|
-| `I/O Terminal 1` | `192.168.100.11:8502` | Opto22 groov RIO1 — buttons + LEDs | Coils 513-515 (LEDs), discrete inputs 516-518 (buttons) |
-| `I/O Terminal 2` | `192.168.100.12:8502` | Opto22 groov RIO2 — traffic/stack light + toggles | Coils 512-514 (Red/Yellow/Green Stacklight), discrete inputs 516-517 (Toggle 1/2) — not the same base addresses as RIO1, see Caveat 1 |
+| `I/O Terminal 1` | `192.168.100.11:8502` | Opto22 groov RIO1 — buttons + LEDs | Coils 512-514 (Red/Green/Blue Button LED), discrete inputs 516-518 (buttons) |
+| `I/O Terminal 2` | `192.168.100.12:8502` | Opto22 groov RIO2 — traffic/stack light + toggles | Coils 512-514 (Red/Yellow/Green Stacklight), discrete inputs 516-517 (Toggle 1/2) |
 | `TSM23 Servo Drive` | `192.168.100.13:502` | Applied Motion TSM23XIP-XD step-servo | Register map below — drive must be in Modbus/TCP mode, see Caveat 2 |
 
 ### Caveat 1: groov RIO address numbering is per-unit, not shared across units
 
-Opto 22's own Modbus/TCP Protocol Guide (`1678_Modbus_TCP_Protocol_Guide.pdf`, Chapter 4) is explicit that coil/input numbering isn't a fixed formula — it depends on how many channels are configured as which type, in what order, on *that specific unit*. RIO1 and RIO2 in `model.json` do **not** share the same base addresses, even though they're the same hardware family (see `CLAUDE.md`'s gotchas for the debugging history behind this). RIO2 has no analog/potentiometer channel declared in `model.json` — that channel has never been configured for Modbus access on this unit (groov RIO channels need explicit per-channel Modbus configuration, via groov Manage/PAC Control/a config sequence, before they respond at any address); configure it on RIO2's own groov Manage UI (`https://192.168.100.12`) first if you want it back.
+Opto 22's own Modbus/TCP Protocol Guide (`1678_Modbus_TCP_Protocol_Guide.pdf`, Chapter 4) is explicit that coil/input numbering isn't a fixed formula — it depends on how many channels are configured as which type, in what order, on *that specific unit*, so don't assume a working address from one groov RIO unit carries over to another without checking (see `CLAUDE.md`'s gotchas for the debugging history behind this). RIO2 has no analog/potentiometer channel declared in `model.json` — that channel has never been configured for Modbus access on this unit (groov RIO channels need explicit per-channel Modbus configuration, via groov Manage/PAC Control/a config sequence, before they respond at any address); configure it on RIO2's own groov Manage UI (`https://192.168.100.12`) first if you want it back.
 
 ### Caveat 2: the servo drive must be switched to Modbus/TCP mode
 

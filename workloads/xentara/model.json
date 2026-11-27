@@ -9,9 +9,9 @@
         "children": [
           {
             "@Skill.Modbus.Coil": {
-              "name": "Red Button LED ",
+              "name": "Red Button LED",
               "UUID": "9fc2b9ee-32c0-4cc4-a326-49453ea5b4f3",
-              "address": 513,
+              "address": 512,
               "poll": "I/O Terminal 1.Poll"
             }
           },
@@ -19,7 +19,7 @@
             "@Skill.Modbus.Coil": {
               "name": "Green Button LED",
               "UUID": "e8ca199d-71a1-4274-b3bd-5f697c347bd9",
-              "address": 514,
+              "address": 513,
               "poll": "I/O Terminal 1.Poll"
             }
           },
@@ -27,7 +27,7 @@
             "@Skill.Modbus.Coil": {
               "name": "Blue Button LED",
               "UUID": "db3886e4-5ff4-46c7-8e5a-e8860c0467cf",
-              "address": 515,
+              "address": 514,
               "poll": "I/O Terminal 1.Poll"
             }
           },
@@ -201,7 +201,7 @@
       "@Skill.CPP.Control": {
         "name": "Control",
         "UUID": "e7f4a6a6-c16d-4597-a1de-d925df72fa12",
-        "controlPath": "control/libmotor-sequencer-control.so",
+        "controlPath": "libmotor-sequencer-control.so",
         "parameters": {
           "greenButton": "I/O Terminal 1.Green Button",
           "redButton": "I/O Terminal 1.Red Button",
