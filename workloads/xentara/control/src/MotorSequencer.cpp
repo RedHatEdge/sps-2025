@@ -25,6 +25,8 @@ auto MotorSequencer::initialize(xentara::InitContext &context) -> void
 	_decel = config.getDataPoint("decel");
 	_velocity = config.getDataPoint("velocity");
 	_distance = config.getDataPoint("distance");
+	_lastFaultStatus = config.getDataPoint("lastFaultStatus");
+	_lastFaultAlarm = config.getDataPoint("lastFaultAlarm");
 
 	_accelValue = config.getInt16("accelValue", _accelValue);
 	_decelValue = config.getInt16("decelValue", _decelValue);
@@ -69,7 +71,12 @@ auto MotorSequencer::step(xentara::RunContext &context) -> void
 
 	const auto status = _statusCode.read(context);
 	const auto alarm = _alarmCode.read(context);
-	const auto fault = (status & kStatusFault) != 0 || (status & kStatusAlarmPresent) != 0 || alarm != 0;
+	const auto faultThisCycle = (status & kStatusFault) != 0 || (status & kStatusAlarmPresent) != 0 || alarm != 0;
+
+	// Debounced: only treated as a real fault once it's held for kFaultDebounceCycles in a row,
+	// so a single corrupted read can't trigger a stop (see MotorSequencer.hpp).
+	_consecutiveFaultCycles = faultThisCycle ? _consecutiveFaultCycles + 1 : 0;
+	const auto fault = _consecutiveFaultCycles >= kFaultDebounceCycles;
 
 	const auto now = context.scheduledTimestamp();
 
@@ -117,6 +124,13 @@ auto MotorSequencer::step(xentara::RunContext &context) -> void
 	// the CODESYS version.
 	if (redEdge || mqttStopEdge || fault)
 	{
+		if (fault)
+		{
+			// Latched, not overwritten on the next clean read - stays visible until the next
+			// fault-triggered stop, so it can be checked well after the fact via the Inspector.
+			_lastFaultStatus.write(context, status);
+			_lastFaultAlarm.write(context, alarm);
+		}
 		issueStop(context);
 		_state = State::Standby;
 	}

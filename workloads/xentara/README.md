@@ -4,6 +4,54 @@ A second control path for the marketing demo stand's Level 0/1 field devices (bu
 
 This folder holds the **PLC-logic side only** — the Xentara model and the control plugin source. The **image-build side** (Containerfiles, kickstart config, licence, RPMs — everything that actually produces IPC1's bootc image) lives in [images/ipc1/](../../images/ipc1/), alongside IPC1's base RT image build. Keep that split in mind when changing things: a `model.json`/`control/` change only needs the plugin rebuilt and the file copied in (see [Deploying](#deploying)); a Containerfile/RPM/licence change needs a full image rebuild from `images/ipc1/`.
 
+## System overview
+
+Everything that actually talks to each other at runtime. The control logic itself is a simple 3-state machine (see [The control logic](#the-control-logic)):
+
+```mermaid
+flowchart LR
+  Button["Physical buttons<br/>on the stand"]
+  Publisher["mosquitto_pub /<br/>MQTT client"]
+  Browser["Operator's browser"]
+
+  subgraph IPC1["IPC1 — control1-rt.sps2025"]
+    direction TB
+    Xentara["xentara engine<br/>(xentara@admin.service)<br/>model.json + MotorSequencer.so"]
+    Mosquitto["Mosquitto broker<br/>container — :1883 / :9001"]
+    Inspector["Inspector<br/>container — :8090"]
+  end
+
+  subgraph Field["Field devices — 192.168.100.0/24"]
+    RIO1["RIO1 — :8502<br/>buttons, LEDs"]
+    RIO2["RIO2 — :8502<br/>stacklight, toggles"]
+    Servo["TSM23 servo — :502"]
+  end
+
+  Button --> RIO1
+  RIO1 <-->|Modbus/TCP poll + write| Xentara
+  RIO2 <-->|Modbus/TCP poll + write| Xentara
+  Servo <-->|Modbus/TCP poll + write| Xentara
+
+  Publisher -->|publish xentara/motor/control| Mosquitto
+  Mosquitto -->|subscribe| Xentara
+
+  Browser -->|HTTP :8090, static UI| Inspector
+  Browser -.->|RPC :19670, direct| Xentara
+
+  classDef engine fill:#e3f2fd,stroke:#0288d1;
+  classDef container fill:#fff3e0,stroke:#fb8c00;
+  classDef field fill:#f3e5f5,stroke:#6a1b9a;
+  class Xentara engine;
+  class Mosquitto,Inspector container;
+  class RIO1,RIO2,Servo field;
+```
+
+A few things this makes explicit that are easy to miss reading the files alone:
+- `MotorSequencer` isn't a separate process — it's a `.so` loaded *into* the `xentara` engine (the `@Skill.CPP.Control` element), so there's no network hop between the two, just a function call once per 100ms cycle.
+- The Inspector container only serves the static browser UI on `:8090` — once loaded, that UI talks **directly** to `xentara`'s own RPC port (`:19670`) from the browser, not through the container. Blocking `:19670` at a firewall would break the Inspector even with `:8090` reachable.
+- The Mosquitto broker is `xentara`'s *client* (the engine connects out to `127.0.0.1:1883`), not the other way around — `xentara` never listens for MQTT connections itself.
+
+
 ## What's in this folder
 
 | File/dir | Role |
@@ -64,9 +112,14 @@ Confirmed from `TSM23XB-IP-Hardware-Manual-920-0155B.pdf` (p.3-4) and `Host-Comm
 - **Green button (rising edge)**: writes Accel/Decel/Velocity/Distance, sends the `FL` opcode (relative move), enters `Moving`.
 - **While `Moving`**: polls `Status Code`'s Moving bit; once it clears, enters `Pausing`.
 - **While `Pausing`**: waits `pauseSeconds` (default 2s, via `RunContext::scheduledTimestamp()`, not wall-clock), then re-issues the move.
-- **Red button (rising edge), or a fault/alarm bit from the drive**: always wins regardless of state — sends the `SK` (stop) opcode and returns to `Standby`.
+- **Red button (rising edge), or a fault/alarm bit from the drive held for 3 consecutive 100ms cycles**: always wins regardless of state — sends the `SK` (stop) opcode and returns to `Standby`. The fault check is debounced (not acted on until it's seen 3 cycles in a row) — see "Tuning" below for why.
 - **Lights**: Green button LED + Green light on while running; Red button LED + Red light on while stopped — mirrors button state onto the traffic light, as asked.
 - **MQTT `"start"`/`"stop"`** (see [MQTT remote control](#mqtt-remote-control)): treated exactly like a Green/Red button press — both sources are OR'd together, so the physical buttons keep working alongside MQTT.
+- **Diagnostics**: whenever a debounced fault actually triggers a stop, the `Status`/`Alarm Code` values at that moment are latched into two plain registers, `Last Fault Status`/`Last Fault Alarm` — check these via the Inspector after an unexplained stop instead of guessing, since the drive's own live registers will have moved on by the time anyone looks.
+
+### Tuning
+
+`accelValue`/`decelValue` (10 RPM/sec units) are currently **2** (20 RPM/sec) in `model.json`'s `Control` parameters, the plugin's own hardcoded default is 50 (500 RPM/sec), which caused visible oscillation when stopping. CODESYS's own tuned value for the same servo (`CODESYS-Workflow.md`, `Par_AccelDeccel = 0.4 rev/sec²`) works out to ~24 RPM/sec or 2 (20 RPM/sec) is close to that, erring slightly gentler. Re-tune via these two `parameters` keys, not by editing the plugin's defaults, if it still oscillates or feels too slow.
 
 The accel/decel/velocity/distance/pause values are overridable from `model.json`'s `parameters` block (`accelValue`, `decelValue`, `velocityValue`, `distanceSteps`, `pauseSeconds`) without recompiling, the same role the `Par_*` variables play in the CODESYS `MOTOR` POU.
 
@@ -97,7 +150,7 @@ podman run --rm --userns=keep-id -v "$(pwd)":/work:Z -w /work \
 /etc/xdg/xentara/control/libmotor-sequencer-control.so
 ```
 
-alongside `model.json` at `/etc/xdg/xentara/model.json`. `images/ipc1/ContainerfileXentaraLicence` has the lines for copying `model.json` in, but they're currently **commented out** (model deployment is manual for now) — when you uncomment them, remember that Containerfile lives in `images/ipc1/`, one directory up from this folder, so its `COPY model.json ...` line needs either a build context at the repo root with the full `workloads/xentara/...` source path, or a copy of `model.json` staged into `images/ipc1/` before building. The same applies to the plugin itself: build it manually as above, then add a `COPY workloads/xentara/control/build/libmotor-sequencer-control.so /etc/xdg/xentara/control/` step (or copy it onto a running host directly) before deploying — building the plugin isn't wired into any Containerfile yet.
+alongside `model.json` at `/etc/xdg/xentara/model.json`. `images/ipc1/ContainerfileXentaraLicence` has the lines for copying `model.json` in, but they're currently **commented out** .
 
 ## MQTT remote control
 
@@ -139,3 +192,4 @@ sudo systemctl enable --now mosquitto-xentara.service xentara-inspector.service
 - Deploying `model.json` and the built plugin isn't wired into any Containerfile yet — `images/ipc1/ContainerfileXentaraLicence`'s `model.json`-copying lines are currently commented out; see [Deploying](#deploying) for the build-context caveat to handle when wiring them back up.
 - `containers/`'s Quadlets are deployed by hand today; the plan is to move this to **FlightCtl**-managed deployment instead (IPC1's `images/ipc1/Containerfile` already installs `flightctl-agent`/`flightctl-cli`, currently with enrollment commented out) — not done yet.
 - The MQTT command register is change-detected, not edge-detected on message arrival (see [MQTT remote control](#mqtt-remote-control)) — fine for this demo, but worth knowing if it ever needs to tolerate repeated identical commands.
+- The gentler `accelValue`/`decelValue` (see "Tuning" above) are confirmed working on the real hardware — no oscillation, no more unexplained stops. The fault debounce and `Last Fault Status`/`Last Fault Alarm` registers are still in place as a safety net, but haven't themselves been exercised against a real fault since the actual cause turned out to be the acceleration, not a corrupted read.

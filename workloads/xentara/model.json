@@ -205,6 +205,20 @@
       }
     },
     {
+      "@Skill.SignalFlow.Register": {
+        "name": "Last Fault Status",
+        "UUID": "2e9c4b6a-5d1e-4f3a-8b2c-7a6d5e4f3c2b",
+        "defaultValue": ["uint16", 0]
+      }
+    },
+    {
+      "@Skill.SignalFlow.Register": {
+        "name": "Last Fault Alarm",
+        "UUID": "3f0d5c7b-6e2f-4a4b-9c3d-8b7e6f5a4d3c",
+        "defaultValue": ["uint16", 0]
+      }
+    },
+    {
       "@Skill.MQTT.Client": {
         "name": "Local MQTT",
         "UUID": "0b6a9e0a-0e9b-4a9b-9f6a-2d7e4a5b6c7d",
@@ -248,7 +262,11 @@
           "decel": "TSM23 Servo Drive.Deceleration",
           "velocity": "TSM23 Servo Drive.Velocity",
           "distance": "TSM23 Servo Drive.Distance",
-          "mqttCommand": "MQTT Motor Command"
+          "mqttCommand": "MQTT Motor Command",
+          "lastFaultStatus": "Last Fault Status",
+          "lastFaultAlarm": "Last Fault Alarm",
+          "accelValue": 2,
+          "decelValue": 2
         }
       }
     },

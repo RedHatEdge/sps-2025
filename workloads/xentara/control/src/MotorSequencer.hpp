@@ -61,6 +61,12 @@ private:
 	xentara::Int16Output _velocity;
 	xentara::Int32Output _distance;
 
+	// Latched diagnostics: the Status/Alarm Code values at the moment a real (debounced) fault
+	// actually stopped the sequence, so a later "why did it stop" question has an answer instead
+	// of a guess - see model.json's "Last Fault Status"/"Last Fault Alarm" registers.
+	xentara::UInt16Output _lastFaultStatus;
+	xentara::UInt16Output _lastFaultAlarm;
+
 	// Tunables, overridable from the "parameters" block of the Control element in
 	// model.json (same role as the Par_* variables in the CODESYS MOTOR POU).
 	std::int16_t _accelValue = 50; // 10 RPM/sec units -> 500 RPM/sec
@@ -78,6 +84,13 @@ private:
 	std::string _prevMqttCommand;
 	bool _justEnteredMoving = false;
 	std::chrono::system_clock::time_point _phaseStart;
+
+	// Debounce for the drive fault/alarm check: requires the condition to persist for this many
+	// consecutive 100ms cycles before actually stopping, so a single corrupted Modbus read (this
+	// drive's Modbus/TCP stack doesn't cleanly isolate concurrent connections, confirmed by probing
+	// it directly - see CLAUDE.md) can't look like a real fault and silently kill the run.
+	static constexpr std::uint8_t kFaultDebounceCycles = 3;
+	std::uint8_t _consecutiveFaultCycles = 0;
 
 	auto issueMove(xentara::RunContext &context) -> void;
 	auto issueStop(xentara::RunContext &context) -> void;
