@@ -340,7 +340,17 @@ Some additional tweaks:
 - configured NTP in disconnected environment with [MachineConfig](https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/machine_configuration/machine-configs-configure#installation-special-config-chrony_machine-configs-configure), pointing at IPC4 NTP service running on Microshift (UDP:123) Master `MachineConfig` is [required](images/ntp/99-master-chrony.bu)
 - added local users using [htpasswd identity provider](https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/authentication_and_authorization/configuring-identity-providers). You can check the systems credentials repo for a list of created users.
 - I also setup for good practice a Script that wakes up and shutdowns ACP Monday to Friday (office hours), using IPMI, ssh and Ansible — see [§2.7](#AutomatingtheSNOACPpowercycle) for the full setup.  
-- I added Flightctl on IPC4 to manage any Bootc image in this environment. You can find that at https://ui.apps.ipc4.sps2025.com accessible from IPC3 browser. To login you can generate a service account token like this: `oc create token flightctl-admin -n flightctl --duration=24h` directly on IPC4 which is running *Microshift* and *Flightctl*. Flightctl cli tool is also found on IPC4 so you can generate the config and the token like this:  
+- I added Flightctl on IPC4 to manage any Bootc image in this environment. You can find that at https://ui.apps.ipc4.sps2025.com accessible from IPC3 browser. 
+- I deployed it with:
+  ```bash
+  $ oc create ns flightctl
+  $ helm upgrade --install  --version=1.4.1  --namespace flightctl     flightctl oci://quay.io/flightctl/charts/flightctl     --set global.baseDomain=apps.ipc4.sps2025.com     --set global.exposeServicesMethod=route  --set global.auth.insecureSkipTlsVerify=true --set ui.auth.insecureSkipTlsVerify=true --set db.builtin.storage.size=10Gi
+  $ oc adm policy add-scc-to-user privileged -z flightctl-delta-worker -n flightctl
+  $ oc rollout restart deployment/flightctl-delta-worker -n flightctl
+  $ oc adm policy add-scc-to-user privileged -z flightctl-imagebuilder-worker -n flightctl
+  $ oc rollout restart deployment/flightctl-imagebuilder-worker -n flightctl
+  ```
+- to login you can generate a service account token like this: `oc create token flightctl-admin -n flightctl --duration=24h` directly on IPC4 which is running *Microshift* and *Flightctl*. Flightctl cli tool is also found on IPC4 so you can generate the config and the token like this:  
   ```bash
   $ oc create token flightctl-admin -n flightctl --duration=100h
   $ flightctl login https://api.apps.ipc4.sps2025.com -t ${K8S_TOKEN}
