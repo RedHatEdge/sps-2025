@@ -10,6 +10,7 @@ auto MotorSequencer::initialize(xentara::InitContext &context) -> void
 
 	_greenButton = config.getDataPoint("greenButton");
 	_redButton = config.getDataPoint("redButton");
+	_mqttCommand = config.getDataPoint("mqttCommand");
 
 	_greenButtonLed = config.getDataPoint("greenButtonLed");
 	_redButtonLed = config.getDataPoint("redButtonLed");
@@ -57,6 +58,15 @@ auto MotorSequencer::step(xentara::RunContext &context) -> void
 	_prevGreenButton = green;
 	_prevRedButton = red;
 
+	// MQTT start/stop (xentara/motor/control, see model.json) - a changed command value is treated
+	// the same as a button edge, OR'd into the same triggers below. See MotorSequencer.hpp for why
+	// this is change detection rather than a true "new message" edge.
+	const auto mqttCommand = _mqttCommand.read(context);
+	const auto mqttCommandChanged = mqttCommand != _prevMqttCommand;
+	const auto mqttStartEdge = mqttCommandChanged && mqttCommand == "start";
+	const auto mqttStopEdge = mqttCommandChanged && mqttCommand == "stop";
+	_prevMqttCommand = mqttCommand;
+
 	const auto status = _statusCode.read(context);
 	const auto alarm = _alarmCode.read(context);
 	const auto fault = (status & kStatusFault) != 0 || (status & kStatusAlarmPresent) != 0 || alarm != 0;
@@ -66,7 +76,7 @@ auto MotorSequencer::step(xentara::RunContext &context) -> void
 	switch (_state)
 	{
 	case State::Standby:
-		if (greenEdge)
+		if (greenEdge || mqttStartEdge)
 		{
 			issueMove(context);
 			_state = State::Moving;
@@ -102,10 +112,10 @@ auto MotorSequencer::step(xentara::RunContext &context) -> void
 		break;
 	}
 
-	// Red button (or a drive fault/alarm) always wins, regardless of state - an
+	// Red button, MQTT 'stop', or a drive fault/alarm always wins, regardless of state - an
 	// immediate safety stop, same spirit as the unconditional 'stop' MQTT command in
 	// the CODESYS version.
-	if (redEdge || fault)
+	if (redEdge || mqttStopEdge || fault)
 	{
 		issueStop(context);
 		_state = State::Standby;

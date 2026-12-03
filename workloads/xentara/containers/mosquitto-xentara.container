@@ -1,0 +1,28 @@
+# Local, unauthenticated Mosquitto broker for driving MotorSequencer's start/stop over MQTT
+# (see ../README.md). System-level Podman Quadlet, deployed at /etc/containers/systemd/ on IPC1,
+# same as xentara-inspector.container alongside it.
+#
+# Deploy: copy this file + mosquitto-xentara.conf to /etc/containers/systemd/ on IPC1 (both in the
+# same directory - that's what the absolute path below assumes), then
+# `sudo systemctl daemon-reload && sudo systemctl enable --now mosquitto-xentara.service`.
+#
+# Note: a system-level quadlet (no User=) can't use the %h specifier - it isn't resolved at
+# generation time and gets passed through literally into ExecStart, so the container never finds
+# its config and the service just sits inactive with no journal entries at all. Use an absolute
+# path instead, as below.
+
+[Unit]
+Description=Local Mosquitto broker for Xentara MQTT control (no auth, lab use only)
+After=network-online.target
+
+[Container]
+Image=docker.io/library/eclipse-mosquitto:2
+Volume=/etc/containers/systemd/mosquitto-xentara.conf:/mosquitto/config/mosquitto.conf:Z
+PublishPort=1883:1883
+PublishPort=9001:9001
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

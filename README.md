@@ -738,7 +738,7 @@ Installed the ISM container on ACP to provide more detailed information about th
 
 A second, independent control path for the same buttons/traffic-light/servo-motor field devices covered in [§3.5](#SetupGroovIOModules-GRV-R7-MM1001)/[§3.6](#SetupAppliedMotionServoDrive-TSM23X3B-IP), built on [Xentara](https://www.xentara.io/) talking Modbus/TCP, instead of CODESYS talking EtherNet/IP. **Runs on IPC1** (`control1-rt.sps2025`, built from `images/ipc1/`), separate from the CODESYS vPLC on **IPC2**. Sequencing logic (green button → spin 90°, pause 2s, repeat; red button → stop; traffic light mirrors run state) is implemented as a Xentara C++ Control plugin, since a plain Xentara model file has no branching/state-machine primitive.
 
-Full detail — hardware/address mapping, the control plugin, how to build it (verified working via `docker.io/xentara/xentara-build`), and known open items (the servo drive must be switched out of EtherNet/IP mode to use Modbus, so this and the CODESYS path can't drive the real servo at the same time) — is in [workloads/xentara/README.md](workloads/xentara/README.md).
+**The servo drive is currently switched into Modbus/TCP mode for this workload — the CODESYS path (§3.6) cannot drive the real servo until it's switched back**, since the drive only supports one fieldbus protocol at a time. Full detail — hardware/address mapping, the control plugin, how to build it (verified working via `docker.io/xentara/xentara-build`), and known open items — is in [workloads/xentara/README.md](workloads/xentara/README.md).
 
 ##  5. <a name='AccesstosystemsforSPS2025'></a>Access to systems for SPS 2025  
 

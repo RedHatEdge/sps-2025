@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <string>
 
 // Standby/Moving/Pausing state machine for the demo stand's TSM23 servo, driven over
 // Modbus/TCP (see workloads/xentara/model.json). Mirrors the CODESYS SEQ_SUPERVISOR /
@@ -38,6 +39,12 @@ private:
 	xentara::BooleanInput _greenButton;
 	xentara::BooleanInput _redButton;
 
+	// Remote start/stop over MQTT (see model.json's "Local MQTT" client / workloads/xentara/README.md) -
+	// a plain software string register, written by the MQTT skill whenever a message arrives on
+	// xentara/motor/control. Treated as an additional, OR'd-in source for the same button logic below,
+	// not a separate command path - "start"/"stop" behave exactly like a Green/Red button press.
+	xentara::StringInput _mqttCommand;
+
 	// Button LEDs and traffic light (groov RIO1/RIO2, Modbus coils)
 	xentara::BooleanOutput _greenButtonLed;
 	xentara::BooleanOutput _redButtonLed;
@@ -65,6 +72,10 @@ private:
 	State _state = State::Standby;
 	bool _prevGreenButton = false;
 	bool _prevRedButton = false;
+	// Last-seen MQTT command string, for value-change detection (see _mqttCommand above) - this is
+	// change detection, not a true "new message" edge: publishing the same command twice in a row
+	// with nothing different in between won't re-trigger, same as holding a physical button down.
+	std::string _prevMqttCommand;
 	bool _justEnteredMoving = false;
 	std::chrono::system_clock::time_point _phaseStart;
 

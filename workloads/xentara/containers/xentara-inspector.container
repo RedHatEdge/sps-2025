@@ -1,0 +1,21 @@
+# Xentara's web-based Inspector (watches the live model: data points, pipeline/track execution).
+# System-level Podman Quadlet, deployed at /etc/containers/systemd/xentara-inspector.container on
+# IPC1 - already running live there; this is that same file, tracked here so a reinstall of IPC1
+# doesn't lose it (see ../README.md).
+#
+# Reachable at http://192.168.100.216:8090 (or http://control1-rt.sps2025:8090). The browser UI
+# talks to xentara's own RPC port (*:19670, confirmed via `ss -tlnp`, not declared in model.json)
+# directly - this container only serves the static Inspector web app via nginx.
+
+[Unit]
+After=xentara@admin.service
+
+[Container]
+Image=docker.io/xentara/xentara-inspector:1.0
+PublishPort=8090:8080
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

@@ -198,6 +198,37 @@
       }
     },
     {
+      "@Skill.SignalFlow.Register": {
+        "name": "MQTT Motor Command",
+        "UUID": "7d2a6a3e-4f09-4c0d-9a9a-6f7e3a9a3e2d",
+        "defaultValue": ["string", ""]
+      }
+    },
+    {
+      "@Skill.MQTT.Client": {
+        "name": "Local MQTT",
+        "UUID": "0b6a9e0a-0e9b-4a9b-9f6a-2d7e4a5b6c7d",
+        "brokerAddress": "127.0.0.1:1883",
+        "children": [
+          {
+            "@Skill.MQTT.Command": {
+              "name": "Motor Command",
+              "UUID": "1c7b0f1b-1f0c-4b0c-a0f7-3e8f5b6c7d8e",
+              "topic": "xentara/motor/control",
+              "payload": [
+                {
+                  "@DataPoint": {
+                    "jsonPath": "$",
+                    "dataPoint": "MQTT Motor Command"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
       "@Skill.CPP.Control": {
         "name": "Control",
         "UUID": "e7f4a6a6-c16d-4597-a1de-d925df72fa12",
@@ -216,7 +247,8 @@
           "accel": "TSM23 Servo Drive.Acceleration",
           "decel": "TSM23 Servo Drive.Deceleration",
           "velocity": "TSM23 Servo Drive.Velocity",
-          "distance": "TSM23 Servo Drive.Distance"
+          "distance": "TSM23 Servo Drive.Distance",
+          "mqttCommand": "MQTT Motor Command"
         }
       }
     },
@@ -305,6 +337,9 @@
                     },
                     {
                       "function": "TSM23 Servo Drive.reconnect"
+                    },
+                    {
+                      "function": "Local MQTT.reconnect"
                     }
                   ]
                 }
